@@ -6,7 +6,7 @@ import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { EventApi, EventHoveringArg } from '@fullcalendar/core';
-import { Titre } from '@/lib/mockData';
+import { Titre } from '@/lib/supabaseTypes';
 import Link from 'next/link';
 
 interface InteractiveCalendarProps {
@@ -23,8 +23,8 @@ const InteractiveCalendar = ({ emissions, onSelect }: InteractiveCalendarProps) 
 
   const calendarEvents = emissions.map(emission => ({
     id: emission.isin,
-    title: `${emission.code} - ${emission.name}`,
-    date: emission.auction_date,
+    title: `${emission.code || 'N/A'} - ${emission.name || 'N/A'}`,
+    date: emission.auction_date || undefined,
     extendedProps: { ...emission },
     backgroundColor: emission.type === 'BTA' ? '#eab308' : '#22c55e',
     borderColor: emission.type === 'BTA' ? '#ca8a04' : '#16a34a',
@@ -198,14 +198,14 @@ const InteractiveCalendar = ({ emissions, onSelect }: InteractiveCalendarProps) 
           {/* Contenu de la carte */}
           <div className="tooltip-content">
             <h3 className="tooltip-title">
-              {hoveredEvent?.event.extendedProps.name}
+              {hoveredEvent?.event.extendedProps.name || 'N/A'}
             </h3>
             
             <div className="tooltip-details">
               <div className="detail-row">
                 <span className="detail-label">Type:</span>
                 <span className={`detail-badge ${hoveredEvent?.event.extendedProps.type === 'BTA' ? 'badge-bta' : 'badge-ota'}`}>
-                  {hoveredEvent?.event.extendedProps.type}
+                  {hoveredEvent?.event.extendedProps.type || 'N/A'}
                 </span>
               </div>
               
@@ -216,13 +216,19 @@ const InteractiveCalendar = ({ emissions, onSelect }: InteractiveCalendarProps) 
               
               <div className="detail-row">
                 <span className="detail-label">Montant offert:</span>
-                <span className="detail-value">{hoveredEvent?.event.extendedProps.amount_offered?.toLocaleString('fr-FR')} Millions FCFA</span>
+                <span className="detail-value">
+                  {hoveredEvent?.event.extendedProps.amount_offered 
+                    ? `${hoveredEvent.event.extendedProps.amount_offered.toLocaleString('fr-FR')} Millions FCFA`
+                    : 'N/A'}
+                </span>
               </div>
               
-              <div className="detail-row">
-                <span className="detail-label">Taux:</span>
-                <span className="detail-value">{hoveredEvent?.event.extendedProps.coupon_rate}%</span>
-              </div>
+              {hoveredEvent?.event.extendedProps.coupon_rate && (
+                <div className="detail-row">
+                  <span className="detail-label">Taux:</span>
+                  <span className="detail-value">{hoveredEvent.event.extendedProps.coupon_rate}%</span>
+                </div>
+              )}
               
               <div className="date-section">
                 <span className="detail-label block mb-1">Date d&apos;adjudication:</span>

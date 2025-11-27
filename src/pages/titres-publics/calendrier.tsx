@@ -1,19 +1,48 @@
-// src/pages/titres-publics/calendrier.tsx
 import { useMemo, useState } from 'react';
+import { GetServerSideProps } from 'next';
 import InteractiveCalendar from '@/components/emissions/InteractiveCalendar';
-import { mockTitres, Titre } from '@/lib/mockData';
+import { supabase } from '@/lib/supabase';
+import { Titre } from '@/lib/supabaseTypes';
 import Link from 'next/link';
 import Image from 'next/image';
 import * as XLSX from 'xlsx';
 
-// const monthNamesFR = [
-//   'Janvier','Février','Mars','Avril','Mai','Juin',
-//   'Juillet','Août','Septembre','Octobre','Novembre','Décembre'
-// ];
+// Récupération des données depuis Supabase
+export const getServerSideProps: GetServerSideProps = async () => {
+  try {
+    const { data: titres, error } = await supabase
+      .from('titres')
+      .select('*')
+      .order('auction_date', { ascending: true });
 
-const CalendrierPage = () => {
-  const allEmissions = mockTitres;
-  const upcomingEmissions = useMemo(() => allEmissions.filter(t => t.status === 'a_venir' || t.status === 'planifie' ), [allEmissions]);
+    if (error) {
+      console.error('Erreur lors de la récupération des titres:', error);
+      return { props: { titres: [] } };
+    }
+
+    return {
+      props: {
+        titres: titres || [],
+      },
+    };
+  } catch (error) {
+    console.error('Erreur:', error);
+    return { props: { titres: [] } };
+  }
+}
+
+interface CalendrierPageProps {
+  titres: Titre[];
+}
+
+const CalendrierPage = ({ titres }: CalendrierPageProps) => {
+  const allEmissions = titres;
+  
+  // Filtrer les émissions à venir et planifiées
+  const upcomingEmissions = useMemo(() => 
+    allEmissions.filter(t => t.status === 'a_venir' || t.status === 'planifie'), 
+    [allEmissions]
+  );
 
   // UI states
   const [instrumentFilter, setInstrumentFilter] = useState<'all'|'BTA'|'OTA'>('all');
@@ -26,7 +55,9 @@ const CalendrierPage = () => {
       if (instrumentFilter !== 'all' && t.type !== instrumentFilter) return false;
       if (!search) return true;
       const s = search.toLowerCase();
-      return (t.name && t.name.toLowerCase().includes(s)) || (t.code && t.code.toLowerCase().includes(s)) || (t.isin && t.isin.toLowerCase().includes(s));
+      return (t.name && t.name.toLowerCase().includes(s)) || 
+             (t.code && t.code.toLowerCase().includes(s)) || 
+             (t.isin && t.isin.toLowerCase().includes(s));
     }).sort((a,b) => {
       const da = a.auction_date || '';
       const db = b.auction_date || '';
@@ -39,18 +70,19 @@ const CalendrierPage = () => {
   const exportToExcel = (rows: Titre[]) => {
     const ws = XLSX.utils.json_to_sheet(rows.map(r => ({
       ISIN: r.isin,
-      Nom: r.name,
-      Code: r.code,
-      Type: r.type,
-      Statut: r.status,
-      'Date (adjudication)': r.auction_date,
-      'Date (échéance)': r.maturity_date,
-      'Maturité (mois)': r.maturity_months,
-      'Montant offert (M FCFA)': r.amount_offered ?? '',
+      Nom: r.name || 'N/A',
+      Code: r.code || 'N/A',
+      Type: r.type || 'N/A',
+      Statut: r.status || 'N/A',
+      'Date (adjudication)': r.auction_date || 'N/A',
+      'Date (échéance)': r.maturity_date || 'N/A',
+      'Maturité (mois)': r.maturity_months || 'N/A',
+      'Montant offert (M FCFA)': r.amount_offered ?? 'N/A',
+      'Valeur nominale': r.valeur_nominale ? `${r.valeur_nominale} FCFA` : 'N/A',
     })));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Emissions');
-    XLSX.writeFile(wb, `emissions_${new Date().toISOString().slice(0,10)}.xlsx`);
+    XLSX.writeFile(wb, `calendrier_emissions_${new Date().toISOString().slice(0,10)}.xlsx`);
   };
 
   // Impression style "PDF"
@@ -58,22 +90,33 @@ const CalendrierPage = () => {
     const htmlRows = rows.map(r => `
       <tr>
         <td style="padding:8px;border:1px solid #ddd">${r.isin}</td>
-        <td style="padding:8px;border:1px solid #ddd">${r.name}</td>
-        <td style="padding:8px;border:1px solid #ddd">${r.code}</td>
-        <td style="padding:8px;border:1px solid #ddd">${r.type}</td>
+        <td style="padding:8px;border:1px solid #ddd">${r.name || 'N/A'}</td>
+        <td style="padding:8px;border:1px solid #ddd">${r.code || 'N/A'}</td>
+        <td style="padding:8px;border:1px solid #ddd">${r.type || 'N/A'}</td>
         <td style="padding:8px;border:1px solid #ddd">${r.auction_date || '--'}</td>
         <td style="padding:8px;border:1px solid #ddd">${r.maturity_date || '--'}</td>
       </tr>`).join('\n');
 
     const html = `
-      <html><head><title>Emissions</title>
-      <style>body{font-family:Arial,Helvetica,sans-serif}table{border-collapse:collapse;width:100%}</style>
+      <html><head><title>Calendrier des Émissions</title>
+      <style>
+        body{font-family:Arial,Helvetica,sans-serif; margin:20px}
+        table{border-collapse:collapse;width:100%; margin-top:20px}
+        h2{color:#1e293b; border-bottom:2px solid #1e293b; padding-bottom:10px}
+        th{background-color:#f8fafc; font-weight:600}
+      </style>
       </head><body>
-      <h2>Export - Émissions (${new Date().toLocaleDateString('fr-FR')})</h2>
+      <h2>Calendrier des Émissions - ${new Date().toLocaleDateString('fr-FR')}</h2>
+      <p><strong>${rows.length} émission(s) trouvée(s)</strong></p>
       <table border="1" cellpadding="0" cellspacing="0">
         <thead>
           <tr>
-            <th style="padding:8px;border:1px solid #ddd">ISIN</th><th style="padding:8px;border:1px solid #ddd">Nom</th><th style="padding:8px;border:1px solid #ddd">Code</th><th style="padding:8px;border:1px solid #ddd">Type</th><th style="padding:8px;border:1px solid #ddd">Date adjudication</th><th style="padding:8px;border:1px solid #ddd">Échéance</th>
+            <th style="padding:12px;border:1px solid #ddd">ISIN</th>
+            <th style="padding:12px;border:1px solid #ddd">Nom</th>
+            <th style="padding:12px;border:1px solid #ddd">Code</th>
+            <th style="padding:12px;border:1px solid #ddd">Type</th>
+            <th style="padding:12px;border:1px solid #ddd">Date adjudication</th>
+            <th style="padding:12px;border:1px solid #ddd">Échéance</th>
           </tr>
         </thead>
         <tbody>
@@ -83,14 +126,23 @@ const CalendrierPage = () => {
       </body></html>
     `;
     const w = window.open('', '_blank', 'noopener,noreferrer');
-    if (!w) { alert('Ouverture de fenêtre bloquée par le navigateur. Autorisez les pop-ups.'); return; }
+    if (!w) { 
+      alert('Ouverture de fenêtre bloquée par le navigateur. Autorisez les pop-ups.'); 
+      return; 
+    }
     w.document.write(html);
     w.document.close();
     w.focus();
-    setTimeout(() => { w.print(); }, 300);
+    setTimeout(() => { w.print(); }, 500);
   };
 
-  const short = (s?: string) => s ? s.length > 40 ? s.slice(0,40)+'…' : s : '--';
+  const short = (s?: string | null) => s ? s.length > 40 ? s.slice(0,40)+'…' : s : '--';
+
+// 1. On récupère la LISTE des émissions confirmées (statut 'a_venir')
+  const confirmedList = filtered.filter(t => t.status === 'a_venir');
+
+  // 2. On récupère la liste des émissions planifiées (statut 'planifie')
+  const plannedList = filtered.filter(t => t.status === 'planifie');
 
   return (
     <>
@@ -117,10 +169,8 @@ const CalendrierPage = () => {
               Explorez les dates clés et planifiez vos investissements.
             </p>
             <div className="mt-6 flex items-center gap-2 text-white/80">
-              <span>Pour plus de détails planifiés, voir la page</span>
-              <Link href="/operations/calendrier-indicatif" className="text-green-300 font-semibold underline hover:text-green-200 transition-colors">
-                Calendrier Indicatif
-              </Link>
+              <span>Données en temps réel depuis Supabase</span>
+              <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
             </div>
           </div>
         </div>
@@ -173,7 +223,8 @@ const CalendrierPage = () => {
                   <div className="flex items-center gap-3">
                     <button 
                       onClick={() => exportToExcel(filtered)} 
-                      className="inline-flex items-center gap-2 bg-linear-to-r from-green-600 to-green-700 text-white px-4 py-2 rounded-xl hover:from-green-700 hover:to-green-800 transition-all duration-200 shadow-md hover:shadow-lg font-medium"
+                      disabled={filtered.length === 0}
+                      className="inline-flex items-center gap-2 bg-linear-to-r from-green-600 to-green-700 text-white px-4 py-2 rounded-xl hover:from-green-700 hover:to-green-800 transition-all duration-200 shadow-md hover:shadow-lg font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m4 8a9 9 0 110-18 9 9 0 010 18z" />
@@ -182,7 +233,8 @@ const CalendrierPage = () => {
                     </button>
                     <button 
                       onClick={() => exportToPdf(filtered)} 
-                      className="inline-flex items-center gap-2 border border-slate-300 text-slate-700 px-4 py-2 rounded-xl hover:bg-white hover:shadow-md transition-all duration-200 font-medium"
+                      disabled={filtered.length === 0}
+                      className="inline-flex items-center gap-2 border border-slate-300 text-slate-700 px-4 py-2 rounded-xl hover:bg-white hover:shadow-md transition-all duration-200 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -205,6 +257,9 @@ const CalendrierPage = () => {
                       OTA / Syndication
                     </span>
                   </div>
+                  <div className="ml-auto text-sm text-slate-600">
+                    {filtered.length} émission(s) trouvée(s)
+                  </div>
                 </div>
               </div>
 
@@ -219,92 +274,101 @@ const CalendrierPage = () => {
 
             {/* Sidebar modernisée */}
             <aside className="lg:col-span-1 space-y-6">
-              {/* Liste des émissions à venir */}
-              <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg p-6 border border-white/20">
+  
+              {/* CARTE 1 : PROCHAINES ADJUDICATIONS (Toutes les confirmées) */}
+              <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg p-6 border border-white/20 relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-16 h-16 bg-blue-500/10 rounded-bl-full -mr-8 -mt-8"></div>
+                
                 <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-semibold text-slate-900">À venir</h3>
-                  <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-sm font-medium">
-                    {filtered.length}
-                  </span>
+                    <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <span className="relative flex h-3 w-3">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
+                    </span>
+                    Prochaines Adjudications
+                    </h4>
+                    <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs font-bold">
+                        {confirmedList.length}
+                    </span>
                 </div>
-                <p className="text-sm text-slate-600 mb-4">Cliquez pour voir les détails</p>
 
-                <ul className="space-y-3">
-                  {filtered.slice(0, 8).map((e) => (
-                    <li key={e.isin} className="group">
-                      <button 
-                        onClick={() => setSelected(e)} 
-                        className="w-full text-left p-3 rounded-xl border border-transparent hover:border-blue-200 hover:bg-blue-50/50 transition-all duration-200 group-hover:scale-[1.02]"
-                      >
-                        <div className="flex items-start gap-3">
-                          <span className={`shrink-0 w-3 h-3 mt-1.5 rounded-full ${e.type === 'BTA' ? 'bg-amber-500' : 'bg-emerald-500'} shadow-sm`} aria-hidden />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">
-                              {short(e.name)}
+                {/* BOUCLE SUR TOUTES LES ÉMISSIONS CONFIRMÉES */}
+                {confirmedList.length > 0 ? (
+                  <div className="space-y-4 max-h-[400px] overflow-y-auto pr-1 custom-scrollbar">
+                    {confirmedList.map((item) => (
+                        <div key={item.isin} className="p-4 bg-blue-50 rounded-xl border border-blue-100 hover:border-blue-300 transition-colors">
+                            <div className="flex justify-between items-start mb-2">
+                                <span className={`inline-flex px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded ${item.type === 'BTA' ? 'bg-yellow-100 text-yellow-800' : 'bg-green-100 text-green-800'}`}>
+                                {item.type}
+                                </span>
+                                <span className="text-xs font-bold text-slate-500">Confirmé</span>
                             </div>
-                            <div className="text-xs text-slate-500 font-mono mt-1">
-                              {e.code} · {e.auction_date ? new Date(e.auction_date).toLocaleDateString('fr-FR') : '—'}
+                            <div className="text-sm font-bold text-slate-900 leading-tight mb-1">
+                                {short(item.name)}
                             </div>
-                          </div>
+                            <div className="text-xs text-slate-600 font-mono mb-3">
+                                {item.code}
+                            </div>
+                            <div className="flex items-center gap-2 text-sm font-bold text-slate-800 pt-2 border-t border-blue-200/50">
+                                <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                                {item.auction_date ? new Date(item.auction_date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Date N/A'}
+                            </div>
+                            <button onClick={() => setSelected(item)} className="mt-3 w-full py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-xs font-medium">
+                                Détails
+                            </button>
                         </div>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-
-                {filtered.length === 0 && (
-                  <div className="text-center py-6">
-                    <svg className="w-12 h-12 text-slate-300 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                    <p className="text-slate-500 text-sm">Aucune émission trouvée pour ces critères</p>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                    <p className="text-sm text-slate-500">Aucune adjudication confirmée.</p>
                   </div>
                 )}
+              </div>
 
-                <div className="mt-4 pt-4 border-t border-slate-200">
-                  <Link 
-                    href="/operations/calendrier-indicatif" 
-                    className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 font-medium text-sm transition-colors"
-                  >
-                    <span>Voir le calendrier indicatif</span>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                    </svg>
+              {/* CARTE 2 : CALENDRIER PRÉVISIONNEL (Rien ne change ici) */}
+              <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg p-6 border border-white/20">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold text-slate-900">Calendrier Prévisionnel</h3>
+                  <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded-full text-xs font-bold">
+                    {plannedList.length}
+                  </span>
+                </div>
+                
+                <div className="space-y-3 max-h-[350px] overflow-y-auto pr-2 custom-scrollbar">
+                  {plannedList.length > 0 ? (
+                    plannedList.map((e) => (
+                      <li key={e.isin} className="list-none group">
+                        <button onClick={() => setSelected(e)} className="w-full text-left p-3 rounded-xl border border-transparent hover:border-slate-200 hover:bg-slate-50 transition-all">
+                          <div className="flex items-start gap-3">
+                            <div className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-1 ${e.type === 'BTA' ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600'}`}>
+                                <span className="text-[10px] font-bold">{e.type}</span>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-medium text-slate-700 group-hover:text-slate-900 truncate">{short(e.name)}</div>
+                              <div className="text-xs text-slate-400 font-mono mt-0.5">{e.code}</div>
+                              <div className="flex items-center gap-1.5 mt-1.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+                                <span className="text-xs text-slate-500">Prévu : {e.auction_date ? new Date(e.auction_date).toLocaleDateString('fr-FR') : 'Date N/A'}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </button>
+                      </li>
+                    ))
+                  ) : (
+                    <div className="text-center py-6"><p className="text-slate-400 text-sm">Aucune prévision disponible.</p></div>
+                  )}
+                </div>
+                
+                <div className="mt-4 pt-4 border-t border-slate-200 text-center">
+                  <Link href="/operations/calendrier-indicatif" className="inline-flex items-center gap-2 text-slate-600 hover:text-blue-600 font-medium text-sm transition-colors">
+                    <span>Consulter le calendrier complet</span>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
                   </Link>
                 </div>
               </div>
 
-              {/* Prochaine adjudication */}
-              <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg p-6 border border-white/20">
-                <h4 className="text-sm font-semibold text-slate-900 mb-4">Prochaine adjudication</h4>
-                {filtered.length ? (
-                  <div className="space-y-3">
-                    <div className="p-3 bg-blue-50 rounded-xl border border-blue-100">
-                      <div className="text-sm font-medium text-slate-900">{filtered[0].name}</div>
-                      <div className="text-xs text-slate-600 font-mono mt-1">{filtered[0].code}</div>
-                      <div className="flex items-center gap-2 mt-2 text-xs text-blue-700">
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                        {filtered[0].auction_date ? new Date(filtered[0].auction_date).toLocaleDateString('fr-FR') : 'Date non définie'}
-                      </div>
-                    </div>
-                    <button 
-                      onClick={() => setSelected(filtered[0])}
-                      className="w-full text-center py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors text-sm font-medium"
-                    >
-                      Voir les détails
-                    </button>
-                  </div>
-                ) : (
-                  <div className="text-center py-4">
-                    <svg className="w-8 h-8 text-slate-300 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <p className="text-slate-500 text-sm">Aucune émission planifiée</p>
-                  </div>
-                )}
-              </div>
             </aside>
           </div>
         </div>
@@ -317,12 +381,13 @@ const CalendrierPage = () => {
           <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-auto p-6 z-10 border border-white/20">
             <div className="flex justify-between items-start mb-6">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900">{selected.name}</h2>
-                <div className="text-sm text-slate-500 mt-1 font-mono">{selected.code}</div>
+                <h2 className="text-2xl font-bold text-slate-900">{selected.name || 'Titre sans nom'}</h2>
+                <div className="text-sm text-slate-500 mt-1 font-mono">{selected.code || 'N/A'}</div>
               </div>
               <button 
                 onClick={() => setSelected(null)} 
                 className="text-slate-400 hover:text-slate-600 transition-colors p-1 hover:bg-slate-100 rounded-lg"
+                aria-label="Fermer"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -337,11 +402,11 @@ const CalendrierPage = () => {
                   <div className="space-y-3 text-sm">
                     <div className="flex justify-between">
                       <span className="text-slate-600">Type :</span>
-                      <span className="font-medium text-slate-900">{selected.type}</span>
+                      <span className="font-medium text-slate-900">{selected.type || 'N/A'}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Statut :</span>
-                      <span className="font-medium text-slate-900">{selected.status}</span>
+                      <span className="font-medium text-slate-900">{selected.status || 'N/A'}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">ISIN :</span>
@@ -363,7 +428,9 @@ const CalendrierPage = () => {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Échéance :</span>
-                      <span className="font-medium text-slate-900">{selected.maturity_date || '—'}</span>
+                      <span className="font-medium text-slate-900">
+                        {selected.maturity_date ? new Date(selected.maturity_date).toLocaleDateString('fr-FR') : '—'}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-600">Maturité :</span>
@@ -378,7 +445,7 @@ const CalendrierPage = () => {
                   <div className="p-4 bg-green-50 rounded-xl">
                     <h3 className="font-semibold text-slate-900 mb-3">Montant</h3>
                     <div className="text-lg font-bold text-green-700">
-                      {(selected.amount_offered as number).toLocaleString('fr-FR')} Millions FCFA
+                      {selected.amount_offered.toLocaleString('fr-FR')} Millions FCFA
                     </div>
                   </div>
                 )}
@@ -393,8 +460,8 @@ const CalendrierPage = () => {
                   </div>
                 )}
                 <Link 
-                  className="inline-flex items-center gap-2 bg-linear-to-r from-blue-600 to-blue-700 text-white px-2 py-2 rounded-xl hover:from-blue-700 hover:to-blue-800 transition-all duration-200 shadow-md hover:shadow-lg font-medium text-sm" 
-                  href={`/titres-publics/${selected.isin}`}
+                  className="inline-flex items-center gap-2 bg-linear-to-r from-blue-600 to-blue-700 text-white px-4 py-2 rounded-xl hover:from-blue-700 hover:to-blue-800 transition-all duration-200 shadow-md hover:shadow-lg font-medium text-sm" 
+                  href={`/titres-publics/titre/${selected.isin}`}
                 >
                   Voir la fiche complète
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

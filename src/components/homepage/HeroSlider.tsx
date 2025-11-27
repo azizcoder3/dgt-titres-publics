@@ -7,7 +7,7 @@ import { Navigation, Pagination, Autoplay, EffectFade } from 'swiper/modules';
 
 const sliderData = [
   {
-    image: '/images/hero/hero-1.png',
+    image: '/images/hero/hero-1.jpeg',
     title: 'Bienvenue sur le portail des Titres Publics du Congo',
     subtitle: 'La plateforme de référence pour les émissions de la Direction Générale du Trésor.',
   },
@@ -25,7 +25,7 @@ const sliderData = [
 
 const HeroSlider = () => {
   return (
-    <div className="w-full h-[50vh] max-h-[700px] relative">
+    <div className="w-full h-[60vh] max-h-[700px] relative">
       <Swiper
         modules={[Navigation, Pagination, Autoplay, EffectFade]}
         effect="fade"
@@ -50,22 +50,27 @@ const HeroSlider = () => {
                 fill
                 style={{ objectFit: 'cover' }}
                 priority={index === 0}
-                className="brightness-90"
+                // On garde une luminosité normale car la bande noire fera le contraste
+                className=""
               />
               
-              {/* Overlay gradient moderne */}
-              <div className="absolute inset-0 bg-linear-to-r from-slate-900/60 to-slate-900/30" />
+              {/* Overlay global léger pour uniformiser */}
+              <div className="absolute inset-0 bg-black/10" />
               
-              <div className="relative h-full flex items-center justify-start">
-                <div className="container mx-auto px-6 sm:px-12 py-16">
-                  <div className="max-w-2xl space-y-6">
-                    <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold text-white leading-tight">
+              {/* Conteneur principal centré */}
+              <div className="relative h-full flex items-center justify-center">
+                <div className="container mx-auto px-4">
+                  
+                  {/* LA BANDE NOIRE TRANSPARENTE */}
+                  <div className="max-w-7xl mx-auto text-center bg-black/40 backdrop-blur-sm p-8 md:p-12 rounded-2xl shadow-2xl border border-white/10">
+                    <h1 className="text-3xl md:text-5xl lg:text-6xl font-bold text-white leading-tight mb-6 drop-shadow-md">
                       {slide.title}
                     </h1>
-                    <p className="text-xl text-gray-200 leading-relaxed max-w-2xl">
+                    <p className="text-lg md:text-xl text-gray-100 leading-relaxed max-w-3xl mx-auto drop-shadow-sm">
                       {slide.subtitle}
                     </p>
                   </div>
+
                 </div>
               </div>
             </div>

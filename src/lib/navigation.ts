@@ -1,7 +1,4 @@
 // src/lib/navigation.ts
-
-// src/lib/navigation.ts
-
 export interface SubMenuItem {
   name: string;
   href: string;
@@ -53,7 +50,7 @@ export const navigationLinks: MenuItem[] = [
     submenu: [
       {
         name: 'Intermédiaires',
-        href: '/',
+        href: '#',
         submenu: [
           { name: 'Spécialistes en valeurs du trésor', href: '/intermediaries/svt' },
           { name: 'Établissements de crédit', href: '/intermediaries/etablissements-de-credit' },
@@ -62,10 +59,11 @@ export const navigationLinks: MenuItem[] = [
       },
       {
         name: 'Souscrire',
-        href: '/',
+        href: '#',
         submenu: [
           { name: 'Pour les Entreprises', href: '/souscrire/entreprises' },
           { name: 'Pour les Particuliers', href: '/souscrire/particuliers' },
+          { name: 'Avantages', href: '/souscrire/avantages' },
         ]
       },
       { name: 'Devenir investisseur', href: '/devenir-investisseur' }, // Placeholder

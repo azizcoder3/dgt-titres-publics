@@ -1,37 +1,82 @@
 // src/pages/titres-publics/encours/[type].tsx
 
-import { useRouter } from 'next/router';
+import { GetServerSideProps } from 'next';
 import { useState, useMemo } from 'react';
-import { mockEncoursBTA, mockEncoursOTA, EncoursLigne } from '@/lib/mockData';
 import Image from 'next/image';
 import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
+import { Titre } from '@/lib/supabaseTypes'; // Assurez-vous d'importer vos types réels
 
-const EncoursDetailPage = () => {
-  const router = useRouter();
-  const { type } = router.query;
+// On définit localement la structure que votre design attend
+interface EncoursLigneUI {
+  codeISIN: string;
+  echeance: string;
+  encours: number;
+}
+
+// --- BACKEND : Récupération des données depuis Supabase ---
+export const getServerSideProps: GetServerSideProps = async (context) => {
+  const { type } = context.params!;
+  const typeTitre = (type as string).toUpperCase(); // BTA ou OTA
+
+  const { data: titres, error } = await supabase
+    .from('titres')
+    .select('*')
+    .eq('type', typeTitre)
+    .neq('status', 'planifie') // On exclut les prévisions
+    .order('maturity_date', { ascending: true });
+
+  if (error) {
+    console.error('Erreur Supabase:', error);
+    return { props: { titres: [], type: typeTitre } };
+  }
+
+  return {
+    props: {
+      titres: titres || [],
+      type: typeTitre,
+    },
+  };
+};
+
+// --- FRONTEND ---
+interface EncoursPageProps {
+  titres: Titre[];
+  type: string;
+}
+
+const EncoursDetailPage = ({ titres, type }: EncoursPageProps) => {
+  // --- TRANSFORMATION DES DONNÉES ---
+  // On transforme les données brutes de Supabase (Titre) vers le format attendu par votre design (EncoursLigneUI)
+  const rawData: EncoursLigneUI[] = useMemo(() => {
+    return titres.map(t => ({
+      codeISIN: t.isin,
+      echeance: t.maturity_date || '', // Gestion du null
+      // Logique métier : Si clos = alloué, sinon = offert
+      encours: (t.status === 'clos' ? t.amount_allocated : t.amount_offered) || 0
+    }));
+  }, [titres]);
 
   // États pour les filtres et la recherche
   const [searchTerm, setSearchTerm] = useState('');
   const [sortField, setSortField] = useState<'codeISIN' | 'echeance' | 'encours'>('echeance');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
 
-  const isBTA = type === 'bta';
-  const rawData: EncoursLigne[] = isBTA ? mockEncoursBTA : mockEncoursOTA;
+  const isBTA = type === 'BTA'; // Attention: type vient du serveur en majuscule maintenant
   const title = isBTA ? 'Encours Détaillé des BTA' : 'Encours Détaillé des OTA';
   const subtitle = isBTA 
     ? 'Bons du Trésor Assimilables - Titres de court terme' 
     : 'Obligations du Trésor Assimilables - Titres de moyen et long terme';
 
-  // Calcul des statistiques
+  // Calcul des statistiques (Votre excellente logique)
   const stats = useMemo(() => {
     const totalEncours = rawData.reduce((sum, ligne) => sum + ligne.encours, 0);
-    const averageEncours = totalEncours / rawData.length;
+    const averageEncours = rawData.length > 0 ? totalEncours / rawData.length : 0;
     const activeLines = rawData.filter(ligne => ligne.encours > 0).length;
     
-    // Trouver la ligne avec le plus gros encours
-    const largestLine = rawData.reduce((max, ligne) => 
+    const largestLine = rawData.length > 0 ? rawData.reduce((max, ligne) => 
       ligne.encours > max.encours ? ligne : max, rawData[0]
-    );
+    ) : { codeISIN: '-', encours: 0 };
 
     return {
       totalEncours,
@@ -42,29 +87,29 @@ const EncoursDetailPage = () => {
     };
   }, [rawData]);
 
-  // Filtrage et tri des données
+  // Filtrage et tri (Votre excellente logique)
   const filteredAndSortedData = useMemo(() => {
     const filtered = rawData.filter(ligne =>
       ligne.codeISIN.toLowerCase().includes(searchTerm.toLowerCase()) ||
       new Date(ligne.echeance).toLocaleDateString('fr-FR').includes(searchTerm)
     );
 
-  filtered.sort((a, b) => {
-    let aValue: string | number = a[sortField];
-    let bValue: string | number = b[sortField];
+    filtered.sort((a, b) => {
+      let aValue: string | number = a[sortField];
+      let bValue: string | number = b[sortField];
 
-    if (sortField === 'echeance') {
-      aValue = new Date(aValue).getTime();
-      bValue = new Date(bValue).getTime();
-    }
+      if (sortField === 'echeance') {
+        aValue = new Date(aValue).getTime();
+        bValue = new Date(bValue).getTime();
+      }
 
-    if (aValue < bValue) return sortDirection === 'asc' ? -1 : 1;
-    if (aValue > bValue) return sortDirection === 'asc' ? 1 : -1;
-    return 0;
-  });
+      if (aValue < bValue) return sortDirection === 'asc' ? -1 : 1;
+      if (aValue > bValue) return sortDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
 
-  return filtered;
-}, [rawData, searchTerm, sortField, sortDirection]);
+    return filtered;
+  }, [rawData, searchTerm, sortField, sortDirection]);
 
   const handleSort = (field: 'codeISIN' | 'echeance' | 'encours') => {
     if (sortField === field) {
@@ -82,16 +127,15 @@ const EncoursDetailPage = () => {
 
   return (
     <>
-      {/* Header modernisé */}
       <header className="relative bg-slate-900">
         <Image
-          src="/images/encours-detail-bg.png"
+          src="/images/encours-detail-bg.png" // Assurez-vous que le nom de l'image est correct
           alt="Détail des encours des titres publics"
           fill
           className="object-cover opacity-20"
           priority
         />
-        <div className="relative container mx-auto px-40 py-20">
+        <div className="relative container mx-auto px-6 lg:px-40 py-20">
           <div className="max-w-4xl">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 mb-6">
               <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
@@ -173,7 +217,7 @@ const EncoursDetailPage = () => {
             </div>
           </div>
 
-          {/* Barre de recherche et filtres */}
+          {/* Barre de recherche */}
           <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-white/20 mb-8">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
               <div className="flex-1">
@@ -188,7 +232,7 @@ const EncoursDetailPage = () => {
                     placeholder="Rechercher par ISIN ou date d'échéance..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all"
+                    className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all text-slate-400"
                   />
                 </div>
               </div>
@@ -281,13 +325,13 @@ const EncoursDetailPage = () => {
                 </svg>
                 <h3 className="text-lg font-semibold text-slate-600 mb-2">Aucune ligne trouvée</h3>
                 <p className="text-slate-500">
-                  {searchTerm ? 'Aucun résultat pour votre recherche.' : 'Aucune ligne d\'encours disponible.'}
+                  {searchTerm ? 'Aucun résultat pour votre recherche.' : `Aucune ligne d'encours ${type} disponible.`}
                 </p>
               </div>
             )}
           </div>
 
-          {/* Informations complémentaires */}
+          {/* Informations complémentaires (bas de page) */}
           <div className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-8">
             <div className="bg-linear-to-br from-blue-50 to-indigo-50 rounded-2xl p-6 border border-blue-200">
               <h3 className="text-lg font-semibold text-slate-900 mb-3">À propos des encours</h3>
@@ -314,6 +358,9 @@ const EncoursDetailPage = () => {
                     </div>
                   ))
                 }
+                {filteredAndSortedData.filter(ligne => new Date(ligne.echeance) > new Date()).length === 0 && (
+                    <p className="text-slate-500 text-xs">Aucune échéance future trouvée.</p>
+                )}
               </div>
             </div>
           </div>

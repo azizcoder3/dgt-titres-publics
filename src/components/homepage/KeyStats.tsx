@@ -1,71 +1,84 @@
 // src/components/homepage/KeyStats.tsx
 
 import React from 'react';
+import { TrendingUp, BarChart3, DollarSign, Activity } from 'lucide-react'; // On utilise Lucide React pour de belles icônes
 
-// Icônes modernisées
-const StatIcon1 = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-12 h-12 text-blue-600">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414-.336.75-.75.75h-.75a.75.75 0 01-.75-.75V4.5m0 13.5v-8.25c0-.621-.504-1.125-1.125-1.125H5.252a1.125 1.125 0 01-1.125-1.125V6.75" />
-    </svg>
-);
+interface KeyStatsProps {
+  totalVolume: number; // En millions
+  avgRateBTA: number;
+  avgRateOTA: number;
+  operationCount: number;
+  currentYear: number;
+}
 
-const StatIcon2 = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-12 h-12 text-green-600">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-    </svg>
-);
+const KeyStats = ({ totalVolume, avgRateBTA, avgRateOTA, operationCount, currentYear }: KeyStatsProps) => {
+    
+    // --- FORMATAGE DES GRANDS NOMBRES ---
+    // On multiplie par 1 000 000 pour avoir le vrai chiffre en FCFA
+    const realVolume = totalVolume * 1_000_000;
+    const formattedVolume = realVolume.toLocaleString('fr-FR') + ' FCFA'; 
 
-const StatIcon3 = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-12 h-12 text-amber-600">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 6a7.5 7.5 0 100 15 7.5 7.5 0 000-15z" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197" />
-    </svg>
-);
+    const formattedRateBTA = avgRateBTA > 0 ? `${avgRateBTA.toFixed(2)}%` : '--';
+    const formattedRateOTA = avgRateOTA > 0 ? `${avgRateOTA.toFixed(2)}%` : '--';
 
-const KeyStats = () => {
     const stats = [
         {
-            icon: <StatIcon1 />,
-            value: '1 250 Milliards',
-            label: 'Montant total levé',
-            unit: 'FCFA (depuis début d\'année)'
+            icon: <DollarSign className="w-6 h-6 text-white" />,
+            value: formattedVolume,
+            label: 'Volume total levé',
+            unit: `(Cumul ${currentYear})`,
+            color: 'from-blue-500 to-blue-600'
         },
         {
-            icon: <StatIcon2 />,
-            value: '6,75%',
-            label: 'Taux moyen pondéré',
-            unit: 'sur les BTA'
+            icon: <BarChart3 className="w-6 h-6 text-white" />,
+            value: formattedRateBTA,
+            label: 'Taux Moyen (BTA)',
+            unit: 'Moyenne pondérée',
+            color: 'from-amber-500 to-amber-600'
         },
         {
-            icon: <StatIcon3 />,
-            value: '42',
-            label: 'Opérations réalisées',
-            unit: 'cette année'
+            icon: <TrendingUp className="w-6 h-6 text-white" />,
+            value: formattedRateOTA,
+            label: 'Taux Moyen (OTA)',
+            unit: 'Moyenne pondérée',
+            color: 'from-emerald-500 to-emerald-600'
+        },
+        {
+            icon: <Activity className="w-6 h-6 text-white" />,
+            value: operationCount.toString(),
+            label: 'Opérations',
+            unit: `Réalisées en ${currentYear}`,
+            color: 'from-purple-500 to-purple-600'
         }
     ];
 
     return (
-        <section className="bg-linear-to-br from-white to-blue-50/80 py-20">
-            <div className="container mx-auto px-6 max-w-7xl">
-                <div className="text-center mb-16">
-                     <h2 className="text-4xl font-bold text-gray-900 mb-4">Le marché en chiffres</h2>
-                     <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-                         Les indicateurs clés de performance du marché des titres publics congolais.
-                     </p>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <section className="bg-linear-to-br from-white to-indigo-50/80 py-12 px-6"> {/* Remonte un peu sur le slider pour un effet moderne */}
+            <div className="container mx-auto max-w-7xl">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                     {stats.map((stat, index) => (
-                        <div key={index} className="group text-center bg-white/80 backdrop-blur-sm rounded-2xl p-8 shadow-lg hover:shadow-xl transition-all duration-300 border border-white/20 hover:scale-105">
-                            <div className="flex justify-center mb-6">
-                                <div className="p-3 bg-linear-to-br from-blue-50 to-blue-100 rounded-2xl group-hover:scale-110 transition-transform duration-300">
-                                    {stat.icon}
+                        <div key={index} className="bg-white rounded-2xl p-6 shadow-xl border border-slate-100 hover:transform hover:-translate-y-1 transition-all duration-300">
+                            <div className="flex flex-col h-full justify-between">
+                                <div>
+                                    <div className="flex justify-between items-start mb-4">
+                                        <div className={`p-3 rounded-xl bg-linear-to-br ${stat.color} shadow-lg shadow-blue-500/20`}>
+                                            {stat.icon}
+                                        </div>
+                                    </div>
+                                    <p className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                                        {stat.label}
+                                    </p>
+                                    {/* --- TAILLE DE POLICE RÉDUITE ICI --- */}
+                                    <h3 className="text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight truncate" title={stat.value}>
+                                        {stat.value}
+                                    </h3>
+                                </div>
+                                <div className="mt-4 pt-4 border-t border-slate-100">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+                                        {stat.unit}
+                                    </span>
                                 </div>
                             </div>
-                            <p className="text-5xl font-black mb-2 bg-linear-to-r from-blue-600 to-green-600 bg-clip-text text-transparent">
-                                {stat.value}
-                            </p>
-                            <p className="text-lg font-semibold text-gray-800 mb-2">{stat.label}</p>
-                             <p className="text-sm text-gray-500 font-medium">{stat.unit}</p>
                         </div>
                     ))}
                 </div>

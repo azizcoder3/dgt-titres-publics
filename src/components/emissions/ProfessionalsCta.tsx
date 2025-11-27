@@ -20,7 +20,7 @@ const ProfessionalsCta = () => {
             <div className="absolute inset-0 bg-black/30"></div>
             <div className="absolute bottom-6 left-6">
               <Link 
-                href="/calendrier" 
+                href="/titres-publics/calendrier" 
                 className="inline-block bg-white text-blue-600 font-bold py-3 px-8 rounded-lg hover:bg-gray-100 transition-colors"
               >
                 Visiter le calendrier

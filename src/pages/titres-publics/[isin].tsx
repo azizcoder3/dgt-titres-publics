@@ -1,14 +1,14 @@
-// src/pages/titres-publics/[isin].tsx
-
 import { useRouter } from 'next/router';
-import { mockTitres, svtList } from '@/lib/mockData';
+import { GetServerSidePropsContext } from 'next';
+import { supabase } from '@/lib/supabase';
+import { Titre, SVT } from '@/lib/supabaseTypes';
 import Link from 'next/link';
 import { Tab } from '@headlessui/react';
 import Image from 'next/image';
 import { Disclosure, Transition } from '@headlessui/react';
 import { ArrowLeft, Download, FileText, Building2, MapPin, Calendar, DollarSign, TrendingUp, Award } from 'lucide-react';
 
-// Composants modernisés
+// Composants modernisés (inchangés)
 const InfoRow = ({ label, value }: { label: string; value: React.ReactNode }) => (
   <div className="flex justify-between items-center py-4 px-6 border-b border-slate-100 last:border-b-0 hover:bg-slate-50/50 transition-colors">
     <dt className="text-sm font-medium text-slate-600">{label}</dt>
@@ -32,10 +32,10 @@ const FeatureCard = ({ label, value, icon: Icon }: { label: string; value: React
   </div>
 );
 
-const SvtTable = () => (
+const SvtTable = ({ svtList }: { svtList: SVT[] }) => (
   <>
-    {svtList.map((svt, index) => (
-      <tr key={index} className="hover:bg-slate-50/50 transition-colors">
+    {svtList.map((svt) => (
+      <tr key={svt.id} className="hover:bg-slate-50/50 transition-colors">
         <td className="px-6 py-4 font-medium text-slate-900">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
@@ -47,7 +47,7 @@ const SvtTable = () => (
         <td className="px-6 py-4 text-slate-700">
           <div className="flex items-center gap-2">
             <MapPin className="w-4 h-4 text-slate-400" />
-            {svt.address}
+            {svt.adresse || 'N/A'}
           </div>
         </td>
       </tr>
@@ -84,7 +84,6 @@ const DocumentLink = ({ label, type = 'default' }: { label: string; type?: strin
   );
 };
 
-// Nouveau composant pour la section des documents
 const DocumentsSection = ({ isClosed }: { isClosed: boolean }) => {
   const documents = [
     { label: "AVIS D'APPEL D'OFFRES", type: 'announcement' },
@@ -117,7 +116,6 @@ const DocumentsSection = ({ isClosed }: { isClosed: boolean }) => {
           ))}
         </div>
 
-        {/* Section de téléchargement principale */}
         <div className="w-full bg-white/80 backdrop-blur-sm rounded-2xl border border-white/20 p-8 shadow-lg">
           <h3 className="text-xl font-bold text-slate-900 mb-6">Téléchargements Principaux</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -155,7 +153,6 @@ const DocumentsSection = ({ isClosed }: { isClosed: boolean }) => {
   );
 };
 
-// Composant FAQ modernisé
 const FaqSection = () => {
   const faqItems = [
     { question: 'Comment acheter des Bons et Obligations d\'État ?', answer: 'Dans le cas des titres émis par syndication, l\'investisseur devra se rapprocher d\'une SGI...' },
@@ -209,12 +206,58 @@ const FaqSection = () => {
   );
 };
 
-const TitreDetailPage = () => {
-  const router = useRouter();
-  const { isin } = router.query;
-  const titre = mockTitres.find(t => t.isin === isin);
+// Fonction serveur pour récupérer les données
+export async function getServerSideProps(context: GetServerSidePropsContext<{ isin: string }>) {
+  const { isin } = context.params!;
 
-  if (!titre) {
+  try {
+    // Récupérer le titre spécifique
+    const { data: titre, error: titreError } = await supabase
+      .from('titres')
+      .select('*')
+      .eq('isin', isin)
+      .single();
+
+    // Récupérer la liste des SVT
+    const { data: svtList, error: svtError } = await supabase
+      .from('svt')
+      .select('*')
+      .order('nom');
+
+    if (svtError) {
+      console.error('Erreur lors de la récupération des SVT:', svtError);
+    }
+
+    if (titreError || !titre) {
+      return {
+        notFound: true,
+      };
+    }
+
+    return {
+      props: {
+        titre,
+        svtList: svtList || [],
+      },
+    };
+  } catch (error) {
+    console.error('Erreur:', error);
+    return {
+      notFound: true,
+    };
+  }
+}
+
+interface TitreDetailPageProps {
+  titre: Titre;
+  svtList: SVT[];
+}
+
+const TitreDetailPage = ({ titre, svtList }: TitreDetailPageProps) => {
+  const router = useRouter();
+
+  // Gestion du chargement/erreur
+  if (router.isFallback) {
     return (
       <main className="min-h-screen bg-linear-to-br from-slate-50 to-blue-50/30 flex items-center justify-center">
         <div className="text-center">
@@ -240,7 +283,7 @@ const TitreDetailPage = () => {
           className="object-cover opacity-20"
           priority
         />
-        <div className="relative container mx-auto px-50 py-8">
+        <div className="relative container mx-auto px-6 py-8">
           <div className="flex items-center gap-4 mb-6">
             <Link 
               href="/titres-publics/produits"
@@ -259,7 +302,7 @@ const TitreDetailPage = () => {
 
           <div className="max-w-4xl">
             <h1 className="text-4xl md:text-5xl font-bold text-white mb-3">
-              {titre.name}
+              {titre.name || 'Titre sans nom'}
             </h1>
             <p className="text-xl text-white/90 leading-relaxed mb-4">
               {titre.code}
@@ -283,22 +326,22 @@ const TitreDetailPage = () => {
             <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
               <FeatureCard 
                 label="Valeur Nominale" 
-                value={`${titre.valeur_nominale?.toLocaleString('fr-FR')} FCFA`}
+                value={titre.valeur_nominale ? `${titre.valeur_nominale.toLocaleString('fr-FR')} FCFA` : 'N/A'}
                 icon={DollarSign}
               />
               <FeatureCard 
                 label="Échéance" 
-                value={new Date(titre.maturity_date).toLocaleDateString('fr-FR')}
+                value={titre.maturity_date ? new Date(titre.maturity_date).toLocaleDateString('fr-FR') : 'N/A'}
                 icon={Calendar}
               />
               <FeatureCard 
                 label="Maturité" 
-                value={`${titre.maturity_months} mois`}
+                value={titre.maturity_months ? `${titre.maturity_months} mois` : 'N/A'}
                 icon={Award}
               />
               <FeatureCard 
                 label="Volume d'émission" 
-                value={`${titre.amount_offered?.toLocaleString('fr-FR')} M FCFA`}
+                value={titre.amount_offered ? `${titre.amount_offered.toLocaleString('fr-FR')} M FCFA` : 'N/A'}
                 icon={TrendingUp}
               />
             </div>
@@ -330,13 +373,13 @@ const TitreDetailPage = () => {
                     <h2 className="text-xl font-bold text-white">Caractéristiques du Titre</h2>
                   </div>
                   <div className="divide-y divide-slate-100">
-                    <InfoRow label="Désignation" value={titre.name} />
-                    <InfoRow label="Code Émission" value={titre.code} />
-                    <InfoRow label="Forme des titres" value={titre.forme_titres} />
-                    <InfoRow label="Échéance" value={new Date(titre.maturity_date).toLocaleDateString('fr-FR')} />
-                    <InfoRow label="Maturité" value={`${titre.maturity_months} mois`} />
-                    <InfoRow label="Valeur Nominale" value={`${titre.valeur_nominale?.toLocaleString('fr-FR')} FCFA`} />
-                    <InfoRow label="Remboursement" value={titre.remboursement} />
+                    <InfoRow label="Désignation" value={titre.name || 'N/A'} />
+                    <InfoRow label="Code Émission" value={titre.code || 'N/A'} />
+                    <InfoRow label="Forme des titres" value={titre.forme_titres || 'N/A'} />
+                    <InfoRow label="Échéance" value={titre.maturity_date ? new Date(titre.maturity_date).toLocaleDateString('fr-FR') : 'N/A'} />
+                    <InfoRow label="Maturité" value={titre.maturity_months ? `${titre.maturity_months} mois` : 'N/A'} />
+                    <InfoRow label="Valeur Nominale" value={titre.valeur_nominale ? `${titre.valeur_nominale.toLocaleString('fr-FR')} FCFA` : 'N/A'} />
+                    <InfoRow label="Remboursement" value={titre.remboursement || 'N/A'} />
                   </div>
                 </div>
 
@@ -345,11 +388,11 @@ const TitreDetailPage = () => {
                     <h2 className="text-xl font-bold text-white">Dépôts et Soumissions</h2>
                   </div>
                   <div className="divide-y divide-slate-100">
-                    <InfoRow label="Volume d'émission" value={`${titre.amount_offered?.toLocaleString('fr-FR')} M FCFA`} />
-                    <InfoRow label="Date limite de soucription" value={new Date(titre.auction_date).toLocaleDateString('fr-FR')} />
-                    <InfoRow label="Date d'annonce des résultats" value={`${new Date(titre.auction_date).toLocaleDateString('fr-FR')} avant 15h00`} />
-                    <InfoRow label="Date de règlement" value="Jeudi 23 janvier 2025 avant 15h00" />
-                    <InfoRow label="Date de valeur" value="Jeudi 23 janvier 2025 avant 15h00" />
+                    <InfoRow label="Volume d'émission" value={titre.amount_offered ? `${titre.amount_offered.toLocaleString('fr-FR')} M FCFA` : 'N/A'} />
+                    <InfoRow label="Date limite de soucription" value={titre.auction_date ? new Date(titre.auction_date).toLocaleDateString('fr-FR') : 'N/A'} />
+                    <InfoRow label="Date d'annonce des résultats" value={titre.auction_date ? `${new Date(titre.auction_date).toLocaleDateString('fr-FR')} avant 15h00` : 'N/A'} />
+                    <InfoRow label="Date de règlement" value="À déterminer" />
+                    <InfoRow label="Date de valeur" value="À déterminer" />
                   </div>
                 </div>
               </Tab.Panel>
@@ -362,14 +405,14 @@ const TitreDetailPage = () => {
                       <h2 className="text-xl font-bold text-white">Résultats de l&apos;Adjudication</h2>
                     </div>
                     <div className="divide-y divide-slate-100">
-                      <InfoRow label="Montant Annoncé" value={`${titre.amount_offered?.toLocaleString('fr-FR')} M FCFA`} />
-                      <InfoRow label="Montant Total Servi" value={`${titre.amount_allocated?.toLocaleString('fr-FR')} M FCFA`} />
-                      <InfoRow label="Taux de Couverture" value={titre.taux_couverture} />
-                      <InfoRow label="Taux Moyen Pondéré" value={titre.yield_rate} />
-                      <InfoRow label="Taux Limite" value={titre.taux_limite} />
-                      <InfoRow label="Taux Max. Proposé" value={titre.taux_max_propose} />
-                      <InfoRow label="Taux Min. Proposé" value={titre.taux_min_propose} />
-                      <InfoRow label="Nb. SVT Soumissionnaires" value={titre.svt_soumissionnaires} />
+                      <InfoRow label="Montant Annoncé" value={titre.amount_offered ? `${titre.amount_offered.toLocaleString('fr-FR')} M FCFA` : 'N/A'} />
+                      <InfoRow label="Montant Total Servi" value={titre.amount_allocated ? `${titre.amount_allocated.toLocaleString('fr-FR')} M FCFA` : 'N/A'} />
+                      <InfoRow label="Taux de Couverture" value={titre.taux_couverture || 'N/A'} />
+                      <InfoRow label="Taux Moyen Pondéré" value={titre.yield_rate || 'N/A'} />
+                      <InfoRow label="Taux Limite" value={titre.taux_limite || 'N/A'} />
+                      <InfoRow label="Taux Max. Proposé" value={titre.taux_max_propose || 'N/A'} />
+                      <InfoRow label="Taux Min. Proposé" value={titre.taux_min_propose || 'N/A'} />
+                      <InfoRow label="Nb. SVT Soumissionnaires" value={titre.svt_soumissionnaires || 'N/A'} />
                     </div>
                   </div>
                 </Tab.Panel>
@@ -390,7 +433,7 @@ const TitreDetailPage = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        <SvtTable />
+                        <SvtTable svtList={svtList} />
                       </tbody>
                     </table>
                   </div>
